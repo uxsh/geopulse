@@ -1,0 +1,27 @@
+# Python & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+
+# Environment & local secrets
+.env
+.env.*
+!.env.example
+
+# Map extracts & generated telemetry data
+data/*.osm
+data/*.osm.pbf
+data/*.parquet
+data/*.csv
+
+# Editors & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

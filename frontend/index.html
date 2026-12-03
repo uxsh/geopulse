@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GeoPulse — Routing & Isochrone Map</title>
+    <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <style>
+        body {
+            margin: 0;
+            font-family: system-ui, sans-serif;
+        }
+
+        #map {
+            width: 100vw;
+            height: 100vh;
+        }
+
+        .panel {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            z-index: 1;
+            background: #ffffff;
+            padding: 12px 14px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+            max-width: 310px;
+            font-size: 13px;
+        }
+
+        .panel h3 {
+            margin: 0 0 8px;
+            font-size: 15px;
+        }
+
+        .panel button {
+            margin: 4px 4px 0 0;
+            padding: 6px 10px;
+            cursor: pointer;
+        }
+
+        .status {
+            margin-top: 8px;
+            color: #333;
+            word-break: break-word;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="panel">
+        <h3>GeoPulse Map Tester</h3>
+        <div>Mode: <strong><span id="modeLabel">Route (2 clicks)</span></strong></div>
+        <div>
+            <button onclick="setMode('route')">Route Mode</button>
+            <button onclick="setMode('isochrone')">Isochrone Mode</button>
+            <button onclick="clearLayers()">Clear</button>
+        </div>
+        <div class="status" id="status">Click two points in Andorra la Vella to route.</div>
+    </div>
+    <div id="map"></div>
+
+    <script>
+        const API_BASE = "http://127.0.0.1:8000";
+        let mode = "route";
+        let clicks = [];
+
+        const map = new maplibregl.Map({
+            container: "map",
+            style: {
+                version: 8,
+                sources: {
+                    osm: {
+                        type: "raster",
+                        tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+                        tileSize: 256,
+                        attribution: "&copy; OpenStreetMap contributors"
+                    }
+                },
+                layers: [{ id: "osm-layer", type: "raster", source: "osm" }]
+            },
+            center: [1.5218, 42.5063],
+            zoom: 13
+        });
+
+        map.on("load", () => {
+            map.addSource("route-src", { type: "geojson", data: emptyFeatureCollection() });
+            map.addLayer({
+                id: "route-line",
+                type: "line",
+                source: "route-src",
+                paint: { "line-color": "#0066ff", "line-width": 5 }
+            });
+
+            map.addSource("iso-src", { type: "geojson", data: emptyFeatureCollection() });
+            map.addLayer({
+                id: "iso-fill",
+                type: "fill",
+                source: "iso-src",
+                paint: { "fill-color": "#00a86b", "fill-opacity": 0.3 }
+            });
+            map.addLayer({
+                id: "iso-outline",
+                type: "line",
+                source: "iso-src",
+                paint: { "line-color": "#007a4d", "line-width": 2 }
+            });
+            map.addSource("fleet-src", { type: "geojson", data: emptyFeatureCollection() });
+            map.addLayer({
+                id: "fleet-markers",
+                type: "circle",
+                source: "fleet-src",
+                paint: {
+                    "circle-radius": 6,
+                    "circle-color": "#e63946",
+                    "circle-stroke-width": 2,
+                    "circle-stroke-color": "#ffffff"
+                }
+            });
+
+            refreshFleet();
+            setInterval(refreshFleet, 2000);
+        });
+
+        map.on("click", async (e) => {
+            const { lng, lat } = e.lngLat;
+            if (mode === "route") {
+                clicks.push([lng, lat]);
+                if (clicks.length === 1) {
+                    setStatus(`Start set (${lat.toFixed(4)}, ${lng.toFixed(4)}). Click destination.`);
+                } else {
+                    const [sLon, sLat] = clicks[0];
+                    const [eLon, eLat] = clicks[1];
+                    clicks = [];
+                    await fetchRoute(sLat, sLon, eLat, eLon);
+                }
+            } else {
+                await fetchIsochrone(lat, lng, 600);
+            }
+        });
+
+        async function refreshFleet() {
+            try {
+                const res = await fetch(`${API_BASE}/fleet/positions`);
+                if (!res.ok) return;
+                const data = await res.json();
+                const features = (data.vehicles || []).map((v) => ({
+                    type: "Feature",
+                    properties: { vehicle_id: v.vehicle_id },
+                    geometry: { type: "Point", coordinates: [v.lon, v.lat] }
+                }));
+                map.getSource("fleet-src").setData({
+                    type: "FeatureCollection",
+                    features
+                });
+            } catch (err) {
+                console.error("Fleet refresh failed:", err);
+            }
+        }
+
+        async function fetchRoute(sLat, sLon, eLat, eLon) {
+            setStatus("Calculating route...");
+            const url = `${API_BASE}/route?start_lat=${sLat}&start_lon=${sLon}&end_lat=${eLat}&end_lon=${eLon}`;
+            const res = await fetch(url);
+            const data = await res.json();
+            if (!res.ok) {
+                setStatus(`Route error: ${data.detail || res.status}`);
+                return;
+            }
+            map.getSource("route-src").setData(data);
+            setStatus(`Route cost: ${data.properties.total_cost.toFixed(2)}`);
+        }
+
+        async function fetchIsochrone(lat, lon, costLimit) {
+            setStatus("Calculating isochrone...");
+            const url = `${API_BASE}/isochrone?lat=${lat}&lon=${lon}&cost_limit=${costLimit}`;
+            const res = await fetch(url);
+            const data = await res.json();
+            if (!res.ok) {
+                setStatus(`Isochrone error: ${data.detail || res.status}`);
+                return;
+            }
+            map.getSource("iso-src").setData(data);
+            setStatus(`Reachable nodes: ${data.properties.reachable_nodes}`);
+        }
+
+        function setMode(nextMode) {
+            mode = nextMode;
+            clicks = [];
+            document.getElementById("modeLabel").textContent =
+                mode === "route" ? "Route (2 clicks)" : "Isochrone (1 click)";
+            setStatus(
+                mode === "route"
+                    ? "Click two points in Andorra la Vella to route."
+                    : "Click one point to generate an isochrone."
+            );
+        }
+
+        function clearLayers() {
+            clicks = [];
+            map.getSource("route-src").setData(emptyFeatureCollection());
+            map.getSource("iso-src").setData(emptyFeatureCollection());
+            setStatus("Cleared map layers.");
+        }
+
+        function setStatus(msg) {
+            document.getElementById("status").textContent = msg;
+        }
+
+        function emptyFeatureCollection() {
+            return { type: "FeatureCollection", features: [] };
+        }
+    </script>
+</body>
+
+</html>
