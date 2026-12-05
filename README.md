@@ -15,8 +15,8 @@ Select an OpenStreetMap (OSM) site, choose a destination category and distance, 
 ## Project snapshot
 
 - **216 mapped service places** imported from an Andorra OSM extract across four categories.
-- **0.5–10 km** selectable road-distance budget.
-- Sample integration result: from the mapped **Bombers** fire station, a healthcare place was found at approximately **748 m**; a separate 5 km analysis reached **1,377 road-graph vertices**.
+- **1-5 km** selectable road-distance budget.
+- Sample integration result: from the mapped **Bombers** Fire Station, a healthcare place was found at approximately **748 m**; a separate 5 km analysis reached **1,377 road-graph vertices**.
 - Eight focused Python unit tests cover OSM parsing, cache-key isolation, and telemetry analytics.
 
 These are results from the local Andorra data snapshot and a sample run, not a benchmark or a claim about all of Andorra's current services.
