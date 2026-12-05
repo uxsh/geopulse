@@ -1,45 +1,86 @@
-# GeoPulse | Road Access Planner
+# GeoPulse | OSM Road Access Planner
 
-GeoPulse helps answer a practical site-planning question:
+**A geospatial decision-support prototype for exploring access to essential services over a real road network.**
 
-> From a real mapped location, which healthcare, education, emergency-service, or grocery locations can be reached within a chosen road-distance budget?
+GeoPulse answers a practical site-planning question:
 
-It uses an OpenStreetMap (OSM) road graph and places, PostgreSQL/PostGIS/pgRouting for network analysis, Redis for caching, FastAPI for the API, and MapLibre for the web map. The planner uses actual mapped OSM places; it does not pretend the simulated vehicles are live data.
+> From a mapped starting location, which healthcare, education, emergency-service, or grocery places can be reached within a selected road-distance budget?
 
-## What the planner shows
+Select an OpenStreetMap (OSM) site, choose a destination category and distance, then inspect reachable places and an approximate network-coverage area on the map. The project combines spatial data engineering, graph routing, API development, caching, and an interactive web interface.
 
-- Select a real OSM place as the starting site.
-- Choose a destination category and a road-distance budget in meters.
-- See matching OSM places reachable through the imported road graph, ranked by network distance.
-- View an approximate reachable-area polygon and inspect each destination's network distance.
+## Product preview
 
-This is a planning prototype, not a live traffic or emergency dispatch system. Distances are based on the imported graph's edge geometry, not travel time; the isochrone polygon is a concave-hull approximation. A destination counts as reachable when its nearest road-graph vertex is within 250 m and the vertex is inside the network-distance budget. Reported network distance is measured between snapped graph vertices; the straight-line place-to-road offsets are not included. OSM completeness and freshness vary.
+![GeoPulse road-access analysis showing the reachable network area and a mapped healthcare result 748 m from Bombers](docs/images/geopulse-planner.png)
 
-The separate fleet simulator and its telemetry endpoints are synthetic demo functionality, disabled by default. They are not used by the road-access planner and must not be presented as real tracking.
+## Project snapshot
 
-## Data sources and free APIs
+- **216 mapped service places** imported from an Andorra OSM extract across four categories.
+- **0.5–10 km** selectable road-distance budget.
+- Sample integration result: from the mapped **Bombers** fire station, a healthcare place was found at approximately **748 m**; a separate 5 km analysis reached **1,377 road-graph vertices**.
+- Eight focused Python unit tests cover OSM parsing, cache-key isolation, and telemetry analytics.
 
-The planner imports road and place data from a local Andorra OSM XML extract, so POI and routing requests do not depend on a hosted API key or a third-party service being online. The extract is not committed; download it as described below.
+These are results from the local Andorra data snapshot and a sample run, not a benchmark or a claim about all of Andorra's current services.
 
-OSM's public services have different purposes and limits:
+## Product focus
 
-- [Nominatim](https://operations.osmfoundation.org/policies/nominatim/) can support occasional user-triggered geocoding, but its public instance is limited to at most one request per second and must not be used for systematic place harvesting. GeoPulse currently needs no geocoding API.
-- [Overpass](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html) can answer small, interactive OSM queries, but its public instances are shared and load-limited. This project imports an extract instead of making repeated POI queries at runtime.
-- The frontend uses [OSM's public map tiles](https://operations.osmfoundation.org/policies/tiles/) for this demo. Keep the visible attribution and caching behavior; the service is best-effort and has no availability guarantee.
+GeoPulse compares access to mapped services using **road-network distance**, rather than a straight-line radius. Local OSM imports make the analysis reproducible, while synthetic fleet telemetry remains separate and disabled by default. The project does not claim to provide live traffic, travel-time estimates, or emergency dispatch.
 
-OSM data is licensed under the [ODbL](https://www.openstreetmap.org/copyright); retain attribution when using or redistributing it.
+## Key capabilities
+
+- Import OSM road data and categorized service places from a local extract.
+- Calculate network-distance reachability with pgRouting and show destinations ranked by distance.
+- Generate an approximate coverage polygon from reachable road vertices.
+- Cache route, isochrone, and coverage responses in Redis.
+- Search and select a starting site, adjust the distance budget, and focus the map on a result.
+- Expose health, places, coverage, route, isochrone, and geofence endpoints through FastAPI.
+
+## Technology stack
+
+| Area | Technologies | Role |
+| --- | --- | --- |
+| Language and API | Python 3.10+, FastAPI, Pydantic, Uvicorn | Backend endpoints, request validation, and local API server. |
+| Spatial database and routing | PostgreSQL 16, PostGIS, pgRouting, `asyncpg` | Store spatial data, calculate meter-based road-network reachability, and serve API queries. |
+| Caching | Redis 7, `redis-py` | Cache route, isochrone, and coverage responses. |
+| Web map | HTML, CSS, vanilla JavaScript, MapLibre GL JS 4.7.1 | Responsive browser UI, map layers, controls, and OSM place visualization. |
+| Geospatial data and ingestion | OpenStreetMap PBF/XML, Osmium Tool, `osm2pgrouting`, Python `xml.etree.ElementTree`, WKT, GeoJSON | Convert and import the road graph and parse service places. |
+| Supporting analytics | DuckDB, PyArrow, Apache Parquet | Query and summarize the separate synthetic fleet-telemetry sample; **not used by the road-access planner**. |
+| Local development and tests | Docker Compose, Docker CLI, PostgreSQL `psql`, Python `http.server`, `unittest`, `python-dotenv` | Run local services and the static UI, apply schemas, test behavior, and load environment configuration. |
+
+### Data flow
+
+```text
+OSM PBF/XML ── Osmium Tool / osm2pgrouting ──> PostgreSQL + PostGIS + pgRouting
+     │
+     └── Python OSM place importer ──────────> service places in PostGIS
+
+Browser (MapLibre) ──> FastAPI ──> PostGIS/pgRouting
+                              └──> Redis response cache
+
+Synthetic telemetry sample ──> Parquet ──> DuckDB/PyArrow analytics
+```
+
+## Data sources and limitations
+
+Road and place data come from a local Andorra OSM extract; the extract is not committed. Runtime POI and routing requests do not depend on a hosted API key. The frontend does use [OSM's public map tiles](https://operations.osmfoundation.org/policies/tiles/), which are best-effort and require visible attribution.
+
+GeoPulse does not call public Nominatim or Overpass services at runtime. Their policies are relevant if the project later adds hosted geocoding or interactive OSM queries: [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/) and [Overpass commons](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html). OSM data is licensed under the [ODbL](https://www.openstreetmap.org/copyright); retain attribution when using or redistributing it.
+
+This is a planning prototype, not a live traffic or emergency-dispatch system. Distances use imported graph-edge lengths, not travel time. A destination's nearest road-graph vertex must be within 250 m and inside the network-distance budget; reported network distance is measured between snapped vertices and excludes the straight-line place-to-road offsets. The coverage polygon is a concave-hull approximation, and OSM completeness and freshness vary.
+
+The separate fleet simulator and telemetry endpoints are synthetic demo functionality, disabled by default and not used by the planner. DuckDB and PyArrow support this analytics demo only.
 
 ## Architecture
 
-- `backend/app/main.py` — Health, OSM-place, coverage, route, isochrone, and geofence API endpoints.
-- `backend/app/osm_places.py` — Extracts supported service places from OSM XML.
-- `backend/app/import_places.py` — Replaces the database's imported OSM-place inventory.
+- `backend/app/main.py` — Health, OSM-place, coverage, route, isochrone, geofence, and optional synthetic-demo API endpoints.
+- `backend/app/osm_places.py` — Parses and classifies supported places from OSM XML.
+- `backend/app/import_places.py` — Replaces the database's imported service-place inventory and invalidates coverage cache entries.
 - `backend/app/cache.py` — Versioned Redis cache keys and JSON helpers.
+- `backend/app/analytics.py` — DuckDB/PyArrow operations for Parquet telemetry summaries.
 - `backend/app/db.py` — PostgreSQL/Redis setup and optional synthetic simulator lifecycle.
 - `backend/sql/bootstrap.sql` — Geofence and service-place schemas and spatial indexes.
-- `backend/tests/` — Unit tests for OSM parsing, cache isolation, and telemetry analytics.
-- `frontend/index.html` — Road Access Planner UI.
-- `docker-compose.yml` — PostgreSQL with PostGIS/pgRouting and Redis.
+- `backend/tests/` — Focused parser, caching, and analytics unit tests.
+- `frontend/index.html` — Responsive MapLibre Road Access Planner.
+- `docker-compose.yml` — Local PostgreSQL/PostGIS/pgRouting and Redis services.
 
 ## Quick start
 
@@ -159,7 +200,7 @@ The database and Redis data are retained in Docker volumes when services are sto
 | `POST` | `/telemetry/flush` | Synthetic demo only; flushes its generated telemetry. |
 | `GET` | `/analytics/fleet` | Summarize the included synthetic telemetry sample. |
 
-## Tests
+## Validation
 
 From the backend directory:
 
@@ -167,4 +208,4 @@ From the backend directory:
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-The tests cover OSM XML parsing, cache isolation, and Parquet analytics. They do not replace an integration run against PostgreSQL/PostGIS and Redis.
+The **8 automated unit tests** cover OSM XML parsing, cache-key isolation, and DuckDB/PyArrow Parquet analytics. The planner has also been manually exercised against PostgreSQL/PostGIS/pgRouting and Redis; this is not yet a committed automated integration-test suite.
