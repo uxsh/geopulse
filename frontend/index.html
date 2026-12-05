@@ -8,129 +8,572 @@
     <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
     <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
     <style>
+        :root {
+            color-scheme: light;
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            color: #142a3b;
+            background: #eaf0f3;
+            font-synthesis: none;
+            text-rendering: optimizeLegibility;
+            --ink: #142a3b;
+            --muted: #647888;
+            --line: #e0e8ed;
+            --blue: #176b87;
+            --blue-dark: #10566f;
+            --green: #168263;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
         body {
             margin: 0;
-            font-family: system-ui, sans-serif;
+            min-width: 320px;
+            min-height: 100vh;
+            min-height: 100dvh;
         }
 
         #map {
-            width: 100vw;
+            width: 100%;
             height: 100vh;
+            height: 100dvh;
         }
 
         .panel {
             position: absolute;
-            top: 12px;
-            left: 12px;
-            z-index: 1;
-            box-sizing: border-box;
-            width: min(390px, calc(100vw - 24px));
-            max-height: calc(100vh - 24px);
+            top: 20px;
+            left: 20px;
+            z-index: 2;
+            width: min(420px, calc(100vw - 40px));
+            max-height: calc(100vh - 40px);
+            max-height: calc(100dvh - 40px);
             overflow-y: auto;
-            background: #ffffff;
-            padding: 16px;
-            border-radius: 10px;
-            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.2);
+            padding: 22px;
+            border: 1px solid rgba(255, 255, 255, 0.88);
+            border-radius: 20px;
+            background: rgba(255, 255, 255, 0.97);
+            box-shadow: 0 18px 54px rgba(20, 42, 59, 0.18), 0 2px 8px rgba(20, 42, 59, 0.08);
+            backdrop-filter: blur(14px);
+        }
+
+        .brand-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .brand-mark {
+            display: grid;
+            width: 38px;
+            height: 38px;
+            place-items: center;
+            border-radius: 12px;
+            background: linear-gradient(145deg, #1b8298, #155a77);
+            color: #fff;
             font-size: 14px;
+            font-weight: 800;
+            letter-spacing: -0.06em;
         }
 
-        .panel h1 {
-            margin: 0 0 4px;
-            font-size: 19px;
+        .brand-copy {
+            display: grid;
+            gap: 2px;
         }
 
-        .panel p {
-            margin: 0 0 14px;
-            color: #555;
-            line-height: 1.4;
+        .brand-name {
+            color: var(--ink);
+            font-size: 13px;
+            font-weight: 750;
+            letter-spacing: 0.01em;
+        }
+
+        .brand-meta,
+        .eyebrow {
+            color: var(--muted);
+            font-size: 10px;
+            font-weight: 750;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+        }
+
+        .source-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            margin-left: auto;
+            padding: 7px 9px;
+            border: 1px solid #d6ebe3;
+            border-radius: 999px;
+            background: #f0f8f4;
+            color: #276b53;
+            font-size: 9px;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            white-space: nowrap;
+        }
+
+        .source-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #2e9b71;
+        }
+
+        h1 {
+            margin: 0;
+            color: var(--ink);
+            font-size: clamp(24px, 5vw, 29px);
+            letter-spacing: -0.045em;
+            line-height: 1.1;
+        }
+
+        .intro {
+            margin: 8px 0 20px;
+            color: var(--muted);
+            font-size: 13px;
+            line-height: 1.55;
         }
 
         .field {
             display: grid;
-            gap: 5px;
-            margin: 12px 0;
+            gap: 7px;
+            margin: 16px 0;
         }
 
         .field label {
-            font-weight: 600;
+            color: #2a4354;
+            font-size: 12px;
+            font-weight: 750;
+        }
+
+        .field-hint {
+            color: var(--muted);
+            font-size: 11px;
         }
 
         select,
-        input[type="search"],
-        button {
-            box-sizing: border-box;
+        input[type="search"] {
             width: 100%;
-            min-height: 38px;
-            padding: 7px 9px;
+            min-height: 44px;
+            padding: 0 12px;
+            border: 1px solid #d7e1e7;
+            border-radius: 10px;
+            outline: none;
+            background: #fff;
+            color: var(--ink);
             font: inherit;
+            font-size: 13px;
+            transition: border-color 140ms ease, box-shadow 140ms ease;
         }
 
-        button {
-            border: 0;
-            border-radius: 5px;
-            background: #145da0;
-            color: #fff;
-            font-weight: 600;
-            cursor: pointer;
+        select:focus,
+        input[type="search"]:focus {
+            border-color: #3e91a4;
+            box-shadow: 0 0 0 3px rgba(46, 139, 158, 0.14);
         }
 
-        button:disabled {
-            opacity: 0.55;
-            cursor: wait;
+        input[type="search"]::placeholder {
+            color: #91a1ac;
         }
 
-        .budget-row {
+        .budget-topline {
             display: flex;
             align-items: center;
-            gap: 10px;
-        }
-
-        .budget-row input {
-            flex: 1;
+            justify-content: space-between;
         }
 
         #budget-label {
-            min-width: 62px;
-            text-align: right;
+            padding: 5px 9px;
+            border-radius: 7px;
+            background: #eaf4f5;
+            color: #145c70;
+            font-size: 12px;
+            font-weight: 800;
             font-variant-numeric: tabular-nums;
         }
 
+        .range-wrap {
+            padding: 0 2px;
+        }
+
+        #distance-input {
+            width: 100%;
+            margin: 7px 0 0;
+            accent-color: var(--blue);
+            cursor: pointer;
+        }
+
+        .range-limits {
+            display: flex;
+            justify-content: space-between;
+            color: #8797a2;
+            font-size: 10px;
+        }
+
+        .budget-presets {
+            display: flex;
+            gap: 7px;
+            margin-top: 2px;
+        }
+
+        .budget-preset {
+            min-height: 32px;
+            padding: 0 11px;
+            border: 1px solid #dce5e9;
+            border-radius: 8px;
+            background: #fff;
+            color: #536978;
+            font: inherit;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+        }
+
+        .budget-preset:hover {
+            border-color: #8db9c2;
+            color: var(--blue-dark);
+        }
+
+        .budget-preset[aria-pressed="true"] {
+            border-color: #b7d9de;
+            background: #eaf4f5;
+            color: #145c70;
+        }
+
+        button:focus-visible {
+            outline: 3px solid rgba(31, 128, 151, 0.35);
+            outline-offset: 2px;
+        }
+
+        .analyze-button {
+            display: flex;
+            width: 100%;
+            min-height: 48px;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 20px;
+            border: 0;
+            border-radius: 11px;
+            background: linear-gradient(110deg, #176b87, #1c806f);
+            box-shadow: 0 6px 14px rgba(23, 107, 135, 0.2);
+            color: #fff;
+            font: inherit;
+            font-size: 13px;
+            font-weight: 750;
+            cursor: pointer;
+            transition: filter 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+        }
+
+        .analyze-button:hover:not(:disabled) {
+            box-shadow: 0 8px 18px rgba(23, 107, 135, 0.26);
+            filter: brightness(1.04);
+            transform: translateY(-1px);
+        }
+
+        .analyze-button:disabled {
+            box-shadow: none;
+            cursor: not-allowed;
+            opacity: 0.62;
+        }
+
+        .analyze-button[aria-busy="true"]::before {
+            width: 14px;
+            height: 14px;
+            border: 2px solid rgba(255, 255, 255, 0.45);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: spin 700ms linear infinite;
+            content: "";
+        }
+
+        .analyze-arrow {
+            font-size: 17px;
+            line-height: 1;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
         .status {
-            margin-top: 12px;
-            color: #333;
-            line-height: 1.4;
+            display: flex;
+            min-height: 44px;
+            align-items: flex-start;
+            gap: 9px;
+            margin-top: 14px;
+            padding: 11px 12px;
+            border: 1px solid #dbe8ec;
+            border-radius: 10px;
+            background: #f4f8fa;
+            color: #425968;
+            font-size: 12px;
+            line-height: 1.45;
+        }
+
+        .status::before {
+            width: 7px;
+            height: 7px;
+            flex: 0 0 7px;
+            margin-top: 4px;
+            border-radius: 50%;
+            background: #6a9aab;
+            content: "";
+        }
+
+        .status[data-state="success"] {
+            border-color: #d3e9df;
+            background: #f1f8f4;
+            color: #276448;
+        }
+
+        .status[data-state="success"]::before {
+            background: #2c9b6c;
+        }
+
+        .status[data-state="error"],
+        .status[data-state="warning"] {
+            border-color: #f0d7ca;
+            background: #fff7f2;
+            color: #8e4a2d;
+        }
+
+        .status[data-state="error"]::before,
+        .status[data-state="warning"]::before {
+            background: #d77b48;
+        }
+
+        .results-section {
+            margin-top: 19px;
+        }
+
+        .results-heading {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 9px;
+        }
+
+        .results-heading h2 {
+            margin: 0;
+            color: var(--ink);
+            font-size: 13px;
+            font-weight: 800;
+        }
+
+        .result-count {
+            min-width: 25px;
+            padding: 4px 7px;
+            border-radius: 999px;
+            background: #eef3f6;
+            color: #536978;
+            font-size: 10px;
+            font-weight: 800;
+            text-align: center;
         }
 
         .results {
-            margin: 8px 0 0;
-            padding-left: 20px;
+            display: grid;
+            gap: 7px;
+            max-height: 260px;
+            overflow-y: auto;
+            margin: 0;
+            padding: 0 3px 1px 0;
+            list-style: none;
         }
 
-        .results li {
-            margin: 4px 0;
+        .result-card {
+            display: flex;
+            width: 100%;
+            min-height: 55px;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 9px 11px;
+            border: 1px solid #e3eaee;
+            border-radius: 10px;
+            background: #fff;
+            color: var(--ink);
+            text-align: left;
+            cursor: pointer;
+            transition: border-color 140ms ease, background 140ms ease, transform 140ms ease;
+        }
+
+        .result-card:hover {
+            transform: translateY(-1px);
+            border-color: #b6d2d8;
+            background: #f9fcfc;
+        }
+
+        .result-copy {
+            display: grid;
+            min-width: 0;
+            gap: 3px;
+        }
+
+        .result-name {
+            overflow: hidden;
+            color: #1d3546;
+            font-size: 12px;
+            font-weight: 750;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .result-type {
+            color: #758794;
+            font-size: 10px;
+            text-transform: capitalize;
+        }
+
+        .result-distance {
+            flex: 0 0 auto;
+            color: #236d69;
+            font-size: 11px;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .empty-results {
+            margin: 0;
+            padding: 13px;
+            border: 1px dashed #d5e0e5;
+            border-radius: 10px;
+            color: var(--muted);
+            font-size: 12px;
+            line-height: 1.5;
+        }
+
+        .result-more {
+            padding: 5px 2px 0;
+            color: var(--muted);
+            font-size: 10px;
+        }
+
+        .map-note {
+            display: grid;
+            gap: 8px;
+            margin-top: 17px;
+            padding-top: 13px;
+            border-top: 1px solid var(--line);
+            color: #758794;
+            font-size: 10px;
+            line-height: 1.45;
         }
 
         .legend {
-            margin-top: 12px;
-            color: #555;
-            font-size: 12px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 7px 12px;
+        }
+
+        .legend-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .legend-swatch {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+        }
+
+        .legend-area {
+            background: #168263;
+        }
+
+        .legend-place {
+            background: #176b87;
+        }
+
+        .legend-origin {
+            background: #ed8a3b;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        @media (max-width: 640px) {
+            .panel {
+                top: auto;
+                right: 12px;
+                bottom: max(12px, env(safe-area-inset-bottom));
+                left: 12px;
+                width: auto;
+                max-height: min(66vh, 590px);
+                max-height: min(66dvh, 590px);
+                padding: 17px;
+                border-radius: 18px;
+            }
+
+            .brand-row {
+                margin-bottom: 15px;
+            }
+
+            .intro {
+                margin-bottom: 15px;
+            }
+
+            .field {
+                margin: 13px 0;
+            }
+
+            .results {
+                max-height: 150px;
+            }
+
+            .maplibregl-ctrl-bottom-right {
+                top: 10px;
+                right: auto;
+                bottom: auto;
+                left: 10px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *,
+            *::before,
+            *::after {
+                scroll-behavior: auto !important;
+                transition-duration: 0.01ms !important;
+            }
         }
     </style>
 </head>
 
 <body>
     <section class="panel" aria-label="Road access planner">
-        <h1>Andorra Road Access Planner</h1>
-        <p>Choose a mapped site and find real OSM facilities reachable over the road network within a distance budget.</p>
+        <div class="brand-row">
+            <span class="brand-mark" aria-hidden="true">GP</span>
+            <span class="brand-copy">
+                <span class="brand-name">GeoPulse</span>
+                <span class="brand-meta">Spatial access planning</span>
+            </span>
+            <span class="source-badge"><span class="source-dot" aria-hidden="true"></span>OSM EXTRACT</span>
+        </div>
+
+        <header>
+            <div class="eyebrow">Andorra · Road network</div>
+            <h1>Plan access<br />to essential places</h1>
+            <p class="intro">Explore which mapped services are reachable from a site within your chosen road-distance budget.</p>
+        </header>
 
         <div class="field">
-            <label for="origin-search">Find a starting site</label>
-            <input id="origin-search" type="search" placeholder="Search by name or category" />
+            <label for="origin-search">Starting location</label>
+            <input id="origin-search" type="search" placeholder="Search by name or category" aria-controls="origin-select" />
+            <div class="field-hint" id="origin-count" aria-live="polite">Loading mapped places…</div>
         </div>
 
         <div class="field">
-            <label for="origin-select">Starting site</label>
-            <select id="origin-select">
+            <label for="origin-select">Choose a mapped site</label>
+            <select id="origin-select" aria-describedby="origin-count">
                 <option value="">Loading OSM places…</option>
             </select>
         </div>
@@ -146,19 +589,42 @@
         </div>
 
         <div class="field">
-            <label for="distance-input">Maximum road distance</label>
-            <div class="budget-row">
+            <div class="budget-topline">
+                <label for="distance-input">Maximum road distance</label>
+                <output id="budget-label" for="distance-input" aria-live="polite">3.0 km</output>
+            </div>
+            <div class="range-wrap">
                 <input id="distance-input" type="range" min="500" max="10000" step="500" value="3000" />
-                <output id="budget-label" for="distance-input">3.0 km</output>
+                <div class="range-limits" aria-hidden="true"><span>500 m</span><span>10 km</span></div>
+            </div>
+            <div class="budget-presets" role="group" aria-label="Distance shortcuts">
+                <button class="budget-preset" type="button" data-distance="1000" aria-pressed="false">1 km</button>
+                <button class="budget-preset" type="button" data-distance="3000" aria-pressed="true">3 km</button>
+                <button class="budget-preset" type="button" data-distance="5000" aria-pressed="false">5 km</button>
             </div>
         </div>
 
-        <button id="analyze-button" type="button" disabled>Analyze access</button>
-        <div class="status" id="status" role="status">Loading mapped places…</div>
-        <ol class="results" id="results"></ol>
-        <div class="legend">
-            Green area: approximate road-network reach · Blue: reachable OSM places · Orange: selected site.
-            Distances follow the road graph; place-to-road offsets up to 250 m are not included.
+        <button id="analyze-button" class="analyze-button" type="button" disabled>
+            <span class="button-label">Analyze access</span><span class="analyze-arrow" aria-hidden="true">→</span>
+        </button>
+        <div class="status" id="status" role="status" aria-live="polite" aria-atomic="true" data-state="loading">Loading mapped places…</div>
+
+        <section class="results-section" id="results-section" aria-labelledby="results-title" hidden>
+            <div class="results-heading">
+                <h2 id="results-title">Reachable places</h2>
+                <span class="result-count" id="result-count">0</span>
+            </div>
+            <p class="empty-results" id="empty-results" hidden></p>
+            <ol class="results" id="results"></ol>
+        </section>
+
+        <div class="map-note">
+            <div class="legend" aria-label="Map legend">
+                <span class="legend-item"><span class="legend-swatch legend-area"></span>Reachable area</span>
+                <span class="legend-item"><span class="legend-swatch legend-place"></span>Destinations</span>
+                <span class="legend-item"><span class="legend-swatch legend-origin"></span>Starting site</span>
+            </div>
+            <div>Approximate network area. Place-to-road offsets up to 250 m are not included in distances.</div>
         </div>
     </section>
     <div id="map"></div>
@@ -173,6 +639,7 @@
             grocery: "grocery"
         };
         let places = [];
+        let activePopup;
 
         const map = new maplibregl.Map({
             container: "map",
@@ -193,6 +660,7 @@
         });
 
         map.on("load", () => {
+            map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
             map.addSource("area-src", { type: "geojson", data: EMPTY_COLLECTION });
             map.addLayer({
                 id: "area-fill",
@@ -236,8 +704,11 @@
             document.getElementById("origin-select").addEventListener("change", selectOrigin);
             document.getElementById("origin-search").addEventListener("input", filterOriginOptions);
             document.getElementById("category-select").addEventListener("change", clearAnalysis);
-            document.getElementById("distance-input").addEventListener("input", updateBudgetLabel);
+            document.getElementById("distance-input").addEventListener("input", updateBudgetAndClear);
             document.getElementById("analyze-button").addEventListener("click", analyzeAccess);
+            document.querySelectorAll(".budget-preset").forEach((button) => {
+                button.addEventListener("click", () => setBudget(Number(button.dataset.distance)));
+            });
             map.on("click", "place-points", showPlacePopup);
             loadPlaces();
         });
@@ -256,10 +727,11 @@
                 places = data.features || [];
 
                 if (places.length === 0) {
+                    document.getElementById("origin-count").textContent = "No places loaded";
                     document.getElementById("origin-select").replaceChildren(
                         new Option("No imported places", "")
                     );
-                    setStatus("No OSM places are loaded. Run `python -m app.import_places` from the backend folder.");
+                    setStatus("No OSM places are loaded. Run `python -m app.import_places` from the backend folder.", "error");
                     return;
                 }
 
@@ -270,9 +742,13 @@
                     `${preferred.properties.osm_type}:${preferred.properties.osm_id}`;
                 selectOrigin();
                 document.getElementById("analyze-button").disabled = false;
-                setStatus(`${places.length} mapped OSM service places loaded. Choose a destination category and analyze.`);
+                setStatus(
+                    `${places.length} mapped places loaded. Choose a destination category and analyze.`,
+                    "ready"
+                );
             } catch (error) {
-                setStatus(`Could not load OSM places: ${error.message}`);
+                document.getElementById("origin-count").textContent = "Places unavailable";
+                setStatus(`Could not load OSM places: ${error.message}`, "error");
             }
         }
 
@@ -284,6 +760,9 @@
                 const p = place.properties;
                 return `${p.name} ${p.category} ${p.subtype}`.toLowerCase().includes(query);
             });
+            document.getElementById("origin-count").textContent =
+                query ? `${matches.length} matching ${matches.length === 1 ? "site" : "sites"}` :
+                    `${places.length} mapped ${places.length === 1 ? "site" : "sites"}`;
 
             select.replaceChildren(new Option("Choose a mapped site…", ""));
             for (const place of matches) {
@@ -301,7 +780,9 @@
                 selectOrigin();
             }
             if (query && matches.length === 0) {
-                setStatus(`No mapped sites match "${query}".`);
+                setStatus(`No mapped sites match "${query}". Try another name or category.`, "warning");
+            } else if (!query && !select.value) {
+                setStatus("Choose a mapped starting site.", "ready");
             }
         }
 
@@ -318,7 +799,7 @@
             if (!origin) {
                 map.getSource("origin-src").setData(EMPTY_COLLECTION);
                 clearAnalysis();
-                setStatus("Choose a mapped starting site.");
+                setStatus("Choose a mapped starting site.", "ready");
                 return;
             }
             map.getSource("origin-src").setData({
@@ -327,14 +808,15 @@
             });
             clearAnalysis();
             map.flyTo({ center: origin.geometry.coordinates, zoom: 14 });
-            setStatus(`${origin.properties.name} selected. Analyze to see reachable facilities.`);
+            setStatus(`${origin.properties.name} selected. Analyze to find reachable places.`, "ready");
         }
 
         function clearAnalysis() {
             map.getSource("area-src").setData(EMPTY_COLLECTION);
             map.getSource("places-src").setData(EMPTY_COLLECTION);
             document.getElementById("results").replaceChildren();
-            setStatus("Analysis cleared. Choose a mapped site and analyze again.");
+            document.getElementById("results-section").hidden = true;
+            setStatus("Settings changed. Analyze access to refresh the results.", "ready");
         }
 
         async function analyzeAccess() {
@@ -346,8 +828,11 @@
 
             const button = document.getElementById("analyze-button");
             button.disabled = true;
-            setStatus("Calculating road-network coverage…");
+            button.setAttribute("aria-busy", "true");
+            button.querySelector(".button-label").textContent = "Analyzing access…";
+            setStatus("Calculating reachable places and road-network area…", "loading");
             document.getElementById("results").replaceChildren();
+            document.getElementById("results-section").hidden = true;
 
             const distanceM = Number(document.getElementById("distance-input").value);
             const params = new URLSearchParams({
@@ -371,10 +856,13 @@
                 map.getSource("places-src").setData(coverage);
                 map.getSource("area-src").setData(area);
                 showResults(coverage);
+                fitCoverage(area);
             } catch (error) {
-                setStatus(`Coverage analysis failed: ${error.message}`);
+                setStatus(`Coverage analysis failed: ${error.message}`, "error");
             } finally {
                 button.disabled = false;
+                button.removeAttribute("aria-busy");
+                button.querySelector(".button-label").textContent = "Analyze access";
             }
         }
 
@@ -384,29 +872,107 @@
             const count = coverage.features.length;
             setStatus(
                 `${count} mapped ${category} ${count === 1 ? "place is" : "places are"} reachable from ` +
-                `${coverage.properties.origin.name} within ${distance} by road.`
+                `${coverage.properties.origin.name} within ${distance} by road.`,
+                count > 0 ? "success" : "warning"
             );
+
+            const section = document.getElementById("results-section");
+            section.hidden = false;
+            document.getElementById("result-count").textContent = String(count);
+            const emptyMessage = document.getElementById("empty-results");
+            emptyMessage.hidden = count > 0;
+            emptyMessage.textContent = count === 0
+                ? `No ${category} places were found within ${distance}. Try a larger distance or another category.`
+                : "";
 
             const list = document.getElementById("results");
             for (const feature of coverage.features.slice(0, 8)) {
                 const item = document.createElement("li");
-                item.textContent =
-                    `${feature.properties.name} — ${formatDistance(feature.properties.network_distance_m)}`;
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "result-card";
+                button.setAttribute("aria-label", `Show ${feature.properties.name} on the map`);
+                button.addEventListener("click", () => focusPlace(feature));
+
+                const copy = document.createElement("span");
+                copy.className = "result-copy";
+                const name = document.createElement("span");
+                name.className = "result-name";
+                name.textContent = feature.properties.name;
+                const subtype = document.createElement("span");
+                subtype.className = "result-type";
+                subtype.textContent = feature.properties.subtype.replace(/_/g, " ");
+                copy.append(name, subtype);
+
+                const distanceLabel = document.createElement("span");
+                distanceLabel.className = "result-distance";
+                distanceLabel.textContent = formatDistance(feature.properties.network_distance_m);
+                button.append(copy, distanceLabel);
+                item.appendChild(button);
                 list.appendChild(item);
             }
             if (count > 8) {
                 const more = document.createElement("li");
-                more.textContent = `and ${count - 8} more mapped places`;
+                more.className = "result-more";
+                more.textContent = `Showing the 8 closest of ${count} reachable places.`;
                 list.appendChild(more);
+            }
+            if (window.matchMedia("(max-width: 640px)").matches) {
+                section.scrollIntoView({
+                    block: "nearest",
+                    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"
+                });
             }
         }
 
+        function fitCoverage(area) {
+            const coordinates = area.geometry?.type === "Polygon"
+                ? area.geometry.coordinates[0]
+                : [];
+            if (coordinates.length === 0) {
+                return;
+            }
+
+            const bounds = new maplibregl.LngLatBounds(coordinates[0], coordinates[0]);
+            for (const coordinate of coordinates) {
+                bounds.extend(coordinate);
+            }
+
+            const panel = document.querySelector(".panel");
+            const compact = window.matchMedia("(max-width: 640px)").matches;
+            const padding = compact
+                ? {
+                    top: 28,
+                    right: 24,
+                    bottom: Math.min(panel.offsetHeight + 28, window.innerHeight * 0.74),
+                    left: 24
+                }
+                : {
+                    top: 32,
+                    right: 32,
+                    bottom: 32,
+                    left: Math.min(panel.offsetWidth + 48, window.innerWidth * 0.58)
+                };
+            map.fitBounds(bounds, { padding, maxZoom: 14, duration: 650 });
+        }
+
         function showPlacePopup(event) {
-            const feature = event.features[0];
+            openPlacePopup(event.features[0]);
+        }
+
+        function focusPlace(feature) {
+            map.flyTo({ center: feature.geometry.coordinates, zoom: 16 });
+            openPlacePopup(feature);
+        }
+
+        function openPlacePopup(feature) {
             const content = document.createElement("div");
             content.textContent =
                 `${feature.properties.name} · ${formatDistance(feature.properties.network_distance_m)} by road`;
-            new maplibregl.Popup()
+            if (activePopup) {
+                activePopup.remove();
+            }
+            activePopup = new maplibregl.Popup()
                 .setLngLat(feature.geometry.coordinates)
                 .setDOMContent(content)
                 .addTo(map);
@@ -415,14 +981,29 @@
         function updateBudgetLabel() {
             const distance = Number(document.getElementById("distance-input").value);
             document.getElementById("budget-label").textContent = formatDistance(distance);
+            document.querySelectorAll(".budget-preset").forEach((button) => {
+                button.setAttribute("aria-pressed", String(Number(button.dataset.distance) === distance));
+            });
+        }
+
+        function updateBudgetAndClear() {
+            updateBudgetLabel();
+            clearAnalysis();
+        }
+
+        function setBudget(distance) {
+            document.getElementById("distance-input").value = String(distance);
+            updateBudgetAndClear();
         }
 
         function formatDistance(meters) {
             return meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`;
         }
 
-        function setStatus(message) {
-            document.getElementById("status").textContent = message;
+        function setStatus(message, state = "ready") {
+            const status = document.getElementById("status");
+            status.textContent = message;
+            status.dataset.state = state;
         }
     </script>
 </body>
