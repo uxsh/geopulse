@@ -1,4 +1,4 @@
-# GeoPulse — Road Access Planner
+# GeoPulse | Road Access Planner
 
 GeoPulse helps answer a practical site-planning question:
 
