@@ -1,6 +1,6 @@
 import unittest
 
-from app.cache import isochrone_cache_key, route_cache_key
+from app.cache import coverage_cache_key, isochrone_cache_key, route_cache_key
 
 
 class CacheKeyTests(unittest.TestCase):
@@ -21,6 +21,13 @@ class CacheKeyTests(unittest.TestCase):
 
         self.assertNotEqual(base, isochrone_cache_key(42.5063, 1.5218, 300))
         self.assertNotEqual(base, isochrone_cache_key(42.5064, 1.5218, 600))
+
+    def test_coverage_key_includes_origin_category_and_distance(self) -> None:
+        base = coverage_cache_key("way", 123, "healthcare", 3000)
+
+        self.assertNotEqual(base, coverage_cache_key("node", 123, "healthcare", 3000))
+        self.assertNotEqual(base, coverage_cache_key("way", 123, "education", 3000))
+        self.assertNotEqual(base, coverage_cache_key("way", 123, "healthcare", 1500))
 
 
 if __name__ == "__main__":

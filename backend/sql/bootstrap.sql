@@ -12,6 +12,24 @@ CREATE TABLE IF NOT EXISTS geofences (
 CREATE INDEX IF NOT EXISTS geofences_geom_gist
     ON geofences USING GIST (geom);
 
+CREATE TABLE IF NOT EXISTS service_places (
+    osm_type TEXT NOT NULL CHECK (osm_type IN ('node', 'way')),
+    osm_id BIGINT NOT NULL,
+    name TEXT,
+    category TEXT NOT NULL CHECK (
+        category IN ('healthcare', 'education', 'emergency', 'grocery')
+    ),
+    subtype TEXT NOT NULL,
+    geom geometry(Point, 4326) NOT NULL,
+    PRIMARY KEY (osm_type, osm_id)
+);
+
+CREATE INDEX IF NOT EXISTS service_places_category_idx
+    ON service_places (category);
+
+CREATE INDEX IF NOT EXISTS service_places_geom_gist
+    ON service_places USING GIST (geom);
+
 INSERT INTO geofences (name, geom)
 SELECT
     'Andorra la Vella demo zone',

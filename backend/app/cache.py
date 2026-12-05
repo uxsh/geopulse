@@ -8,11 +8,17 @@ def _coordinate_key(*values: float) -> str:
 
 
 def route_cache_key(start_lat: float, start_lon: float, end_lat: float, end_lon: float) -> str:
-    return f"geopulse:route:{_coordinate_key(start_lat, start_lon, end_lat, end_lon)}"
+    return f"geopulse:v2:route:{_coordinate_key(start_lat, start_lon, end_lat, end_lon)}"
 
 
-def isochrone_cache_key(lat: float, lon: float, cost_limit: float) -> str:
-    return f"geopulse:iso:{_coordinate_key(lat, lon, cost_limit)}"
+def isochrone_cache_key(lat: float, lon: float, distance_m: float) -> str:
+    return f"geopulse:v2:iso:{_coordinate_key(lat, lon, distance_m)}"
+
+
+def coverage_cache_key(
+    osm_type: str, osm_id: int, category: str, distance_m: float
+) -> str:
+    return f"geopulse:v2:coverage:{osm_type}:{osm_id}:{category}:{float(distance_m).hex()}"
 
 
 async def get_cached_json(r: aioredis.Redis, key: str) -> dict[str, Any] | None:

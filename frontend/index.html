@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>GeoPulse — Routing & Isochrone Map</title>
+    <title>GeoPulse — Road Access Planner</title>
     <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
     <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
     <style>
@@ -23,50 +23,156 @@
             top: 12px;
             left: 12px;
             z-index: 1;
+            box-sizing: border-box;
+            width: min(390px, calc(100vw - 24px));
+            max-height: calc(100vh - 24px);
+            overflow-y: auto;
             background: #ffffff;
-            padding: 12px 14px;
-            border-radius: 8px;
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
-            max-width: 310px;
-            font-size: 13px;
+            padding: 16px;
+            border-radius: 10px;
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.2);
+            font-size: 14px;
         }
 
-        .panel h3 {
-            margin: 0 0 8px;
-            font-size: 15px;
+        .panel h1 {
+            margin: 0 0 4px;
+            font-size: 19px;
         }
 
-        .panel button {
-            margin: 4px 4px 0 0;
-            padding: 6px 10px;
+        .panel p {
+            margin: 0 0 14px;
+            color: #555;
+            line-height: 1.4;
+        }
+
+        .field {
+            display: grid;
+            gap: 5px;
+            margin: 12px 0;
+        }
+
+        .field label {
+            font-weight: 600;
+        }
+
+        select,
+        input[type="search"],
+        button {
+            box-sizing: border-box;
+            width: 100%;
+            min-height: 38px;
+            padding: 7px 9px;
+            font: inherit;
+        }
+
+        button {
+            border: 0;
+            border-radius: 5px;
+            background: #145da0;
+            color: #fff;
+            font-weight: 600;
             cursor: pointer;
         }
 
+        button:disabled {
+            opacity: 0.55;
+            cursor: wait;
+        }
+
+        .budget-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .budget-row input {
+            flex: 1;
+        }
+
+        #budget-label {
+            min-width: 62px;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+        }
+
         .status {
-            margin-top: 8px;
+            margin-top: 12px;
             color: #333;
-            word-break: break-word;
+            line-height: 1.4;
+        }
+
+        .results {
+            margin: 8px 0 0;
+            padding-left: 20px;
+        }
+
+        .results li {
+            margin: 4px 0;
+        }
+
+        .legend {
+            margin-top: 12px;
+            color: #555;
+            font-size: 12px;
         }
     </style>
 </head>
 
 <body>
-    <div class="panel">
-        <h3>GeoPulse Map Tester</h3>
-        <div>Mode: <strong><span id="modeLabel">Route (2 clicks)</span></strong></div>
-        <div>
-            <button onclick="setMode('route')">Route Mode</button>
-            <button onclick="setMode('isochrone')">Isochrone Mode</button>
-            <button onclick="clearLayers()">Clear</button>
+    <section class="panel" aria-label="Road access planner">
+        <h1>Andorra Road Access Planner</h1>
+        <p>Choose a mapped site and find real OSM facilities reachable over the road network within a distance budget.</p>
+
+        <div class="field">
+            <label for="origin-search">Find a starting site</label>
+            <input id="origin-search" type="search" placeholder="Search by name or category" />
         </div>
-        <div class="status" id="status">Click two points in Andorra la Vella to route.</div>
-    </div>
+
+        <div class="field">
+            <label for="origin-select">Starting site</label>
+            <select id="origin-select">
+                <option value="">Loading OSM places…</option>
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="category-select">Facilities to find</label>
+            <select id="category-select">
+                <option value="healthcare">Healthcare</option>
+                <option value="education">Education</option>
+                <option value="emergency">Emergency services</option>
+                <option value="grocery">Groceries</option>
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="distance-input">Maximum road distance</label>
+            <div class="budget-row">
+                <input id="distance-input" type="range" min="500" max="10000" step="500" value="3000" />
+                <output id="budget-label" for="distance-input">3.0 km</output>
+            </div>
+        </div>
+
+        <button id="analyze-button" type="button" disabled>Analyze access</button>
+        <div class="status" id="status" role="status">Loading mapped places…</div>
+        <ol class="results" id="results"></ol>
+        <div class="legend">
+            Green area: approximate road-network reach · Blue: reachable OSM places · Orange: selected site.
+            Distances follow the road graph; place-to-road offsets up to 250 m are not included.
+        </div>
+    </section>
     <div id="map"></div>
 
     <script>
         const API_BASE = "http://127.0.0.1:8000";
-        let mode = "route";
-        let clicks = [];
+        const EMPTY_COLLECTION = { type: "FeatureCollection", features: [] };
+        const CATEGORY_LABELS = {
+            healthcare: "healthcare",
+            education: "education",
+            emergency: "emergency service",
+            grocery: "grocery"
+        };
+        let places = [];
 
         const map = new maplibregl.Map({
             container: "map",
@@ -87,131 +193,236 @@
         });
 
         map.on("load", () => {
-            map.addSource("route-src", { type: "geojson", data: emptyFeatureCollection() });
+            map.addSource("area-src", { type: "geojson", data: EMPTY_COLLECTION });
             map.addLayer({
-                id: "route-line",
-                type: "line",
-                source: "route-src",
-                paint: { "line-color": "#0066ff", "line-width": 5 }
-            });
-
-            map.addSource("iso-src", { type: "geojson", data: emptyFeatureCollection() });
-            map.addLayer({
-                id: "iso-fill",
+                id: "area-fill",
                 type: "fill",
-                source: "iso-src",
-                paint: { "fill-color": "#00a86b", "fill-opacity": 0.3 }
+                source: "area-src",
+                paint: { "fill-color": "#00a86b", "fill-opacity": 0.22 }
             });
             map.addLayer({
-                id: "iso-outline",
+                id: "area-outline",
                 type: "line",
-                source: "iso-src",
+                source: "area-src",
                 paint: { "line-color": "#007a4d", "line-width": 2 }
             });
-            map.addSource("fleet-src", { type: "geojson", data: emptyFeatureCollection() });
+
+            map.addSource("places-src", { type: "geojson", data: EMPTY_COLLECTION });
             map.addLayer({
-                id: "fleet-markers",
+                id: "place-points",
                 type: "circle",
-                source: "fleet-src",
+                source: "places-src",
                 paint: {
                     "circle-radius": 6,
-                    "circle-color": "#e63946",
+                    "circle-color": "#1769aa",
                     "circle-stroke-width": 2,
                     "circle-stroke-color": "#ffffff"
                 }
             });
 
-            refreshFleet();
-            setInterval(refreshFleet, 2000);
-        });
-
-        map.on("click", async (e) => {
-            const { lng, lat } = e.lngLat;
-            if (mode === "route") {
-                clicks.push([lng, lat]);
-                if (clicks.length === 1) {
-                    setStatus(`Start set (${lat.toFixed(4)}, ${lng.toFixed(4)}). Click destination.`);
-                } else {
-                    const [sLon, sLat] = clicks[0];
-                    const [eLon, eLat] = clicks[1];
-                    clicks = [];
-                    await fetchRoute(sLat, sLon, eLat, eLon);
+            map.addSource("origin-src", { type: "geojson", data: EMPTY_COLLECTION });
+            map.addLayer({
+                id: "origin-point",
+                type: "circle",
+                source: "origin-src",
+                paint: {
+                    "circle-radius": 9,
+                    "circle-color": "#f28c28",
+                    "circle-stroke-width": 3,
+                    "circle-stroke-color": "#ffffff"
                 }
-            } else {
-                await fetchIsochrone(lat, lng, 600);
-            }
+            });
+
+            document.getElementById("origin-select").addEventListener("change", selectOrigin);
+            document.getElementById("origin-search").addEventListener("input", filterOriginOptions);
+            document.getElementById("category-select").addEventListener("change", clearAnalysis);
+            document.getElementById("distance-input").addEventListener("input", updateBudgetLabel);
+            document.getElementById("analyze-button").addEventListener("click", analyzeAccess);
+            map.on("click", "place-points", showPlacePopup);
+            loadPlaces();
         });
 
-        async function refreshFleet() {
+        async function readJson(response) {
+            const data = await response.json();
+            if (!response.ok) {
+                throw new Error(data.detail || `Request failed (${response.status})`);
+            }
+            return data;
+        }
+
+        async function loadPlaces() {
             try {
-                const res = await fetch(`${API_BASE}/fleet/positions`);
-                if (!res.ok) return;
-                const data = await res.json();
-                const features = (data.vehicles || []).map((v) => ({
-                    type: "Feature",
-                    properties: { vehicle_id: v.vehicle_id },
-                    geometry: { type: "Point", coordinates: [v.lon, v.lat] }
-                }));
-                map.getSource("fleet-src").setData({
-                    type: "FeatureCollection",
-                    features
-                });
-            } catch (err) {
-                console.error("Fleet refresh failed:", err);
+                const data = await readJson(await fetch(`${API_BASE}/places`));
+                places = data.features || [];
+
+                if (places.length === 0) {
+                    document.getElementById("origin-select").replaceChildren(
+                        new Option("No imported places", "")
+                    );
+                    setStatus("No OSM places are loaded. Run `python -m app.import_places` from the backend folder.");
+                    return;
+                }
+
+                filterOriginOptions();
+
+                const preferred = places.find((place) => place.properties.category === "emergency") || places[0];
+                document.getElementById("origin-select").value =
+                    `${preferred.properties.osm_type}:${preferred.properties.osm_id}`;
+                selectOrigin();
+                document.getElementById("analyze-button").disabled = false;
+                setStatus(`${places.length} mapped OSM service places loaded. Choose a destination category and analyze.`);
+            } catch (error) {
+                setStatus(`Could not load OSM places: ${error.message}`);
             }
         }
 
-        async function fetchRoute(sLat, sLon, eLat, eLon) {
-            setStatus("Calculating route...");
-            const url = `${API_BASE}/route?start_lat=${sLat}&start_lon=${sLon}&end_lat=${eLat}&end_lon=${eLon}`;
-            const res = await fetch(url);
-            const data = await res.json();
-            if (!res.ok) {
-                setStatus(`Route error: ${data.detail || res.status}`);
-                return;
+        function filterOriginOptions() {
+            const select = document.getElementById("origin-select");
+            const currentId = select.value;
+            const query = document.getElementById("origin-search").value.trim().toLowerCase();
+            const matches = places.filter((place) => {
+                const p = place.properties;
+                return `${p.name} ${p.category} ${p.subtype}`.toLowerCase().includes(query);
+            });
+
+            select.replaceChildren(new Option("Choose a mapped site…", ""));
+            for (const place of matches) {
+                const p = place.properties;
+                const id = `${p.osm_type}:${p.osm_id}`;
+                select.add(new Option(`${p.name} — ${p.category} (${p.subtype})`, id));
             }
-            map.getSource("route-src").setData(data);
-            setStatus(`Route cost: ${data.properties.total_cost.toFixed(2)}`);
+
+            const selectionStillMatches = matches.some((place) =>
+                `${place.properties.osm_type}:${place.properties.osm_id}` === currentId
+            );
+            if (selectionStillMatches) {
+                select.value = currentId;
+            } else if (currentId) {
+                selectOrigin();
+            }
+            if (query && matches.length === 0) {
+                setStatus(`No mapped sites match "${query}".`);
+            }
         }
 
-        async function fetchIsochrone(lat, lon, costLimit) {
-            setStatus("Calculating isochrone...");
-            const url = `${API_BASE}/isochrone?lat=${lat}&lon=${lon}&cost_limit=${costLimit}`;
-            const res = await fetch(url);
-            const data = await res.json();
-            if (!res.ok) {
-                setStatus(`Isochrone error: ${data.detail || res.status}`);
-                return;
-            }
-            map.getSource("iso-src").setData(data);
-            setStatus(`Reachable nodes: ${data.properties.reachable_nodes}`);
-        }
-
-        function setMode(nextMode) {
-            mode = nextMode;
-            clicks = [];
-            document.getElementById("modeLabel").textContent =
-                mode === "route" ? "Route (2 clicks)" : "Isochrone (1 click)";
-            setStatus(
-                mode === "route"
-                    ? "Click two points in Andorra la Vella to route."
-                    : "Click one point to generate an isochrone."
+        function selectedOrigin() {
+            const [osmType, osmId] = document.getElementById("origin-select").value.split(":");
+            return places.find((place) =>
+                place.properties.osm_type === osmType &&
+                String(place.properties.osm_id) === osmId
             );
         }
 
-        function clearLayers() {
-            clicks = [];
-            map.getSource("route-src").setData(emptyFeatureCollection());
-            map.getSource("iso-src").setData(emptyFeatureCollection());
-            setStatus("Cleared map layers.");
+        function selectOrigin() {
+            const origin = selectedOrigin();
+            if (!origin) {
+                map.getSource("origin-src").setData(EMPTY_COLLECTION);
+                clearAnalysis();
+                setStatus("Choose a mapped starting site.");
+                return;
+            }
+            map.getSource("origin-src").setData({
+                type: "FeatureCollection",
+                features: [origin]
+            });
+            clearAnalysis();
+            map.flyTo({ center: origin.geometry.coordinates, zoom: 14 });
+            setStatus(`${origin.properties.name} selected. Analyze to see reachable facilities.`);
         }
 
-        function setStatus(msg) {
-            document.getElementById("status").textContent = msg;
+        function clearAnalysis() {
+            map.getSource("area-src").setData(EMPTY_COLLECTION);
+            map.getSource("places-src").setData(EMPTY_COLLECTION);
+            document.getElementById("results").replaceChildren();
+            setStatus("Analysis cleared. Choose a mapped site and analyze again.");
         }
 
-        function emptyFeatureCollection() {
-            return { type: "FeatureCollection", features: [] };
+        async function analyzeAccess() {
+            const origin = selectedOrigin();
+            if (!origin) {
+                setStatus("Choose a mapped starting site first.");
+                return;
+            }
+
+            const button = document.getElementById("analyze-button");
+            button.disabled = true;
+            setStatus("Calculating road-network coverage…");
+            document.getElementById("results").replaceChildren();
+
+            const distanceM = Number(document.getElementById("distance-input").value);
+            const params = new URLSearchParams({
+                origin_type: origin.properties.osm_type,
+                origin_id: origin.properties.osm_id,
+                category: document.getElementById("category-select").value,
+                distance_m: distanceM
+            });
+            const originCoordinates = origin.geometry.coordinates;
+            const isochroneParams = new URLSearchParams({
+                lon: originCoordinates[0],
+                lat: originCoordinates[1],
+                distance_m: distanceM
+            });
+
+            try {
+                const [coverage, area] = await Promise.all([
+                    fetch(`${API_BASE}/coverage?${params}`).then(readJson),
+                    fetch(`${API_BASE}/isochrone?${isochroneParams}`).then(readJson)
+                ]);
+                map.getSource("places-src").setData(coverage);
+                map.getSource("area-src").setData(area);
+                showResults(coverage);
+            } catch (error) {
+                setStatus(`Coverage analysis failed: ${error.message}`);
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        function showResults(coverage) {
+            const category = CATEGORY_LABELS[coverage.properties.category] || "places";
+            const distance = formatDistance(coverage.properties.distance_m);
+            const count = coverage.features.length;
+            setStatus(
+                `${count} mapped ${category} ${count === 1 ? "place is" : "places are"} reachable from ` +
+                `${coverage.properties.origin.name} within ${distance} by road.`
+            );
+
+            const list = document.getElementById("results");
+            for (const feature of coverage.features.slice(0, 8)) {
+                const item = document.createElement("li");
+                item.textContent =
+                    `${feature.properties.name} — ${formatDistance(feature.properties.network_distance_m)}`;
+                list.appendChild(item);
+            }
+            if (count > 8) {
+                const more = document.createElement("li");
+                more.textContent = `and ${count - 8} more mapped places`;
+                list.appendChild(more);
+            }
+        }
+
+        function showPlacePopup(event) {
+            const feature = event.features[0];
+            const content = document.createElement("div");
+            content.textContent =
+                `${feature.properties.name} · ${formatDistance(feature.properties.network_distance_m)} by road`;
+            new maplibregl.Popup()
+                .setLngLat(feature.geometry.coordinates)
+                .setDOMContent(content)
+                .addTo(map);
+        }
+
+        function updateBudgetLabel() {
+            const distance = Number(document.getElementById("distance-input").value);
+            document.getElementById("budget-label").textContent = formatDistance(distance);
+        }
+
+        function formatDistance(meters) {
+            return meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`;
+        }
+
+        function setStatus(message) {
+            document.getElementById("status").textContent = message;
         }
     </script>
 </body>
