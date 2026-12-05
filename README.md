@@ -10,7 +10,7 @@ Select an OpenStreetMap (OSM) site, choose a destination category and distance, 
 
 ## Product preview
 
-![GeoPulse road-access analysis showing the reachable network area and a mapped healthcare result 748 m from Bombers](docs/images/geopulse-planner.png)
+![GeoPulse road-access analysis showing the reachable network area and a mapped healthcare result 748 m from Bombers](docs/images/geopulse.png)
 
 ## Project snapshot
 
