@@ -4,7 +4,7 @@ import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-TELEMETRY_PATH = Path("data/fleet_telemetry.parquet")
+TELEMETRY_PATH = Path(__file__).resolve().parents[1] / "data" / "fleet_telemetry.parquet"
 
 
 def append_telemetry_parquet(records: list[dict[str, Any]], path: Path = TELEMETRY_PATH) -> int:
@@ -27,7 +27,7 @@ def append_telemetry_parquet(records: list[dict[str, Any]], path: Path = TELEMET
 
 def query_fleet_summary(path: Path = TELEMETRY_PATH) -> dict[str, Any]:
     if not path.exists():
-        return {"rows": 0, "vehicles": []}
+        return {"total_vehicles": 0, "vehicles": []}
 
     con = duckdb.connect(database=":memory:")
     try:

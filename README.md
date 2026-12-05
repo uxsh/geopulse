@@ -1,88 +1,117 @@
 # GeoPulse
 
-Real-time routing, isochrone generation, spatial geofencing, and simulated fleet telemetry engine built on OpenStreetMap road data.
+GeoPulse is a geospatial routing and fleet-telemetry demo built around OpenStreetMap road data. It combines PostgreSQL/PostGIS/pgRouting, Redis, FastAPI, DuckDB, Parquet, and a MapLibre browser client.
 
-## Overview
+## What it demonstrates
 
-GeoPulse converts an OpenStreetMap extract (tested with Andorra) into a routable road graph inside PostgreSQL, serves spatial REST endpoints via FastAPI, caches repeated spatial queries in Redis using Geohash grid keys, tracks simulated live vehicle positions, and runs historical fleet analytics over Parquet logs with DuckDB.
+- Shortest-path routing over an imported OSM road graph.
+- Approximate reachable-area polygons generated from pgRouting reachable vertices.
+- Point-in-polygon geofence checks against stored polygons.
+- Redis caching and live simulated vehicle positions.
+- Parquet telemetry persistence and DuckDB fleet summaries.
 
-## Architecture & Tech Stack
+The fleet is intentionally simulated: vehicles move randomly within a small Andorra la Vella bounding box and do not follow roads. Isochrone polygons are also approximations, not exact network-distance boundaries. Their `cost_limit` uses the edge-cost units in the imported graph; it is not inherently a time in seconds.
 
-- **PostgreSQL + PostGIS + pgRouting:** Stores road edges (`ways`), intersection vertices (`ways_vertices_pgr`), and polygon zones (`geofences`); executes nearest-vertex snapping (`<->`), shortest-path routing (`pgr_dijkstra`), reachable-area graphs (`pgr_drivingDistance` + `ST_ConcaveHull`), and point-in-polygon checks (`ST_Contains`).
-- **Redis:** Caches Geohash-keyed route and isochrone GeoJSON responses (`pygeohash` precision 7) and maintains live vehicle coordinates via `GEOADD` and `GEOPOS`.
-- **FastAPI + `asyncpg`:** Asynchronous REST API with connection pooling and a background `asyncio` task simulating vehicle movements.
-- **DuckDB + Apache Parquet:** Flushes in-memory vehicle telemetry buffers to `.parquet` files and queries per-vehicle speed and ping summaries without loading PostgreSQL.
-- **MapLibre GL JS:** Lightweight browser map client for clicking routes, generating isochrones, and viewing simulated fleet markers.
+## Architecture
 
-## Project Structure
+- `backend/app/main.py` — FastAPI endpoints and spatial SQL.
+- `backend/app/db.py` — PostgreSQL/Redis setup and simulator lifecycle.
+- `backend/app/cache.py` — Exact-coordinate Redis cache keys and JSON helpers.
+- `backend/app/fleet.py` — Simulated vehicle movement and telemetry collection.
+- `backend/app/analytics.py` — Parquet persistence and DuckDB summaries.
+- `backend/sql/bootstrap.sql` — Demo geofence schema, spatial index, and sample zone.
+- `backend/tests/` — Unit tests for cache keys and telemetry analytics.
+- `frontend/index.html` — MapLibre route/isochrone/fleet demo.
+- `docker-compose.yml` — PostgreSQL with PostGIS/pgRouting and Redis.
 
-- `backend/app/main.py` — FastAPI routes (`/health`, `/route`, `/isochrone`, `/geofence/check`, `/fleet/positions`, `/telemetry/flush`, `/analytics/fleet`) and CORS configuration
-- `backend/app/db.py` — `asyncpg` connection pool, Redis client, and FastAPI lifespan background task management
-- `backend/app/cache.py` — Geohash key builders and Redis JSON cache helpers
-- `backend/app/fleet.py` — Async simulated fleet loop writing live coordinates to Redis via `GEOADD`
-- `backend/app/analytics.py` — Parquet telemetry writer and DuckDB analytical queries
-- `frontend/index.html` — MapLibre GL JS interactive map tester
-- `data/` — Local `.osm.pbf` / `.osm` extracts and Parquet telemetry files
-- `docs/` — PRD, architecture notes, task checklist, and operations runbook
-- `docker-compose.yml` — PostgreSQL (PostGIS + pgRouting) and Redis service definitions
+## Quick start
 
-## Quick Start
+Prerequisites: Docker Compose, Python 3.10+, and an Andorra OSM extract from [Geofabrik](https://download.geofabrik.de/europe/andorra.html).
 
-### 1. Start PostgreSQL & Redis
+### 1. Configure and start services
 
-Run from the repository root:
+From the repository root, create a local environment file and start the database and cache:
 
-    docker compose up -d
+```powershell
+Copy-Item .env.example .env
+docker compose up -d
+```
 
-Enable PostGIS and pgRouting extensions:
+`.env` is intentionally ignored by Git. Change the sample password before exposing services beyond your local machine. If you change the PostgreSQL credentials, keep `DATABASE_URL` in the same file consistent with them.
 
-    docker exec -it geopulse_db psql -U geopulse -d geopulse -c "CREATE EXTENSION IF NOT EXISTS postgis; CREATE EXTENSION IF NOT EXISTS pgrouting;"
+Enable the database extensions and create the demo geofence:
 
-### 2. Import OpenStreetMap Road Data (Andorra)
+```powershell
+docker exec geopulse_db psql -U geopulse -d geopulse -c "CREATE EXTENSION IF NOT EXISTS postgis; CREATE EXTENSION IF NOT EXISTS pgrouting;"
+Get-Content backend\sql\bootstrap.sql | docker exec -i geopulse_db psql -v ON_ERROR_STOP=1 -U geopulse -d geopulse
+```
 
-Download `andorra-latest.osm.pbf` from Geofabrik into `data/`, convert it to `.osm` XML, and load road topology into PostgreSQL:
+### 2. Import the road graph
 
-    docker run --rm -v "${PWD}/data:/data" ibus/osmium-tool:latest osmium cat /data/andorra-latest.osm.pbf -o /data/andorra-latest.osm
+Download `andorra-latest.osm.pbf` into the repository's `data/` folder. Convert and load it:
 
-    docker run --rm -v "${PWD}/data:/data" --network geopulse_default iboates/osm2pgrouting:latest -f /data/andorra-latest.osm -d geopulse -U geopulse -W geopulse_secret -h db -p 5432 --clean
+```powershell
+docker run --rm -v "${PWD}/data:/data" ibus/osmium-tool:latest osmium cat /data/andorra-latest.osm.pbf -o /data/andorra-latest.osm
+docker run --rm -v "${PWD}/data:/data" --network geopulse_default iboates/osm2pgrouting:latest -f /data/andorra-latest.osm -d geopulse -U geopulse -W change-me -h db -p 5432 --clean
+```
 
-Create spatial and graph indexes:
+The `-W` value must match `POSTGRES_PASSWORD` in `.env`. Add indexes for common graph and spatial lookups:
 
-    docker exec -it geopulse_db psql -U geopulse -d geopulse -c "CREATE INDEX IF NOT EXISTS idx_ways_source ON ways(source); CREATE INDEX IF NOT EXISTS idx_ways_target ON ways(target); CREATE INDEX IF NOT EXISTS idx_ways_geom ON ways USING GIST(the_geom); CREATE INDEX IF NOT EXISTS idx_vertices_geom ON ways_vertices_pgr USING GIST(the_geom); ANALYZE ways; ANALYZE ways_vertices_pgr;"
+```powershell
+docker exec geopulse_db psql -U geopulse -d geopulse -c "CREATE INDEX IF NOT EXISTS idx_ways_source ON ways(source); CREATE INDEX IF NOT EXISTS idx_ways_target ON ways(target); CREATE INDEX IF NOT EXISTS idx_ways_geom ON ways USING GIST(the_geom); CREATE INDEX IF NOT EXISTS idx_vertices_geom ON ways_vertices_pgr USING GIST(the_geom); ANALYZE ways; ANALYZE ways_vertices_pgr;"
+```
 
-### 3. Run the FastAPI Backend
+### 3. Install and run the API
 
-    cd backend
-    python -m venv .venv
-    # Windows PowerShell: .\.venv\Scripts\Activate.ps1
-    # macOS / Linux:      source .venv/bin/activate
-    pip install fastapi uvicorn asyncpg redis pygeohash duckdb pyarrow pydantic
-    uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+From the repository root:
 
-Interactive API docs are available at `http://127.0.0.1:8000/docs`.
+```powershell
+python -m venv backend\.venv
+backend\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Set-Location backend
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
 
-### 4. Open the Map Frontend
+The API loads the repository-root `.env` file. Interactive API docs are available at <http://127.0.0.1:8000/docs>.
 
-In a second terminal:
+### 4. Run the map
 
-    cd frontend
-    python -m http.server 5500
+In another terminal:
 
-Open `http://127.0.0.1:5500` in your browser to click routes, generate isochrones, and watch live simulated vehicles in Andorra la Vella.
+```powershell
+Set-Location frontend
+python -m http.server 5500
+```
 
-## API Endpoints
+Open <http://127.0.0.1:5500>. Click two map points to route, or switch to isochrone mode and click once. Fleet markers refresh every two seconds.
 
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/health` | Verifies PostgreSQL and Redis connectivity. |
-| `GET` | `/route` | Returns shortest-path GeoJSON `LineString` and `total_cost` between `start_lat`/`start_lon` and `end_lat`/`end_lon` (Redis Geohash cached). |
-| `GET` | `/isochrone` | Returns reachable GeoJSON `Polygon` within `cost_limit` from `lat`/`lon` (Redis Geohash cached). |
-| `POST` | `/geofence/check` | Checks if `{"lat": ..., "lon": ...}` falls inside any stored `geofences` polygon via `ST_Contains`. |
-| `GET` | `/fleet/positions` | Reads current simulated vehicle coordinates from Redis (`GEOPOS`). |
-| `POST` | `/telemetry/flush` | Flushes buffered vehicle telemetry pings to `data/fleet_telemetry.parquet`. |
-| `GET` | `/analytics/fleet` | Queries archived Parquet telemetry via DuckDB for per-vehicle ping counts and average/max speeds. |
+## API
 
-## Scope & Notes
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/health` | Check PostgreSQL and Redis connectivity. |
+| `GET` | `/route` | Shortest-path GeoJSON and graph `total_cost` between coordinates within 2.5 km of the imported graph. |
+| `GET` | `/isochrone` | Approximate reachable-area polygon for an origin within 2.5 km and a graph `cost_limit`. |
+| `POST` | `/geofence/check` | Check whether `{ "lat": ..., "lon": ... }` is inside a stored geofence. |
+| `GET` | `/fleet/positions` | Read current simulator positions from Redis. |
+| `POST` | `/telemetry/flush` | Append buffered telemetry to `backend/data/fleet_telemetry.parquet`. |
+| `GET` | `/analytics/fleet` | Summarize saved telemetry by vehicle with DuckDB. |
 
-- Tested locally using the Geofabrik Andorra road network extract and simulated vehicle telemetry.
-- Built as an end-to-end learning implementation of spatial SQL, graph routing, geospatial caching, and columnar telemetry analytics.
+Example geofence request:
+
+```json
+{
+  "lat": 42.5063,
+  "lon": 1.5218
+}
+```
+
+## Tests
+
+From the backend directory:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+The tests cover cache-key isolation and Parquet append/summary behavior; they do not replace an integration run against PostgreSQL/PostGIS and Redis.

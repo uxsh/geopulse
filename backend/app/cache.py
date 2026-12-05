@@ -1,22 +1,18 @@
 import json
 from typing import Any
-import pygeohash as pgh
 import redis.asyncio as aioredis
 
 
-def route_cache_key(
-    start_lat: float, start_lon: float, end_lat: float, end_lon: float, precision: int = 7
-) -> str:
-    s_hash = pgh.encode(start_lat, start_lon, precision=precision)
-    e_hash = pgh.encode(end_lat, end_lon, precision=precision)
-    return f"geopulse:route:{s_hash}:{e_hash}"
+def _coordinate_key(*values: float) -> str:
+    return ":".join(float(value).hex() for value in values)
 
 
-def isochrone_cache_key(
-    lat: float, lon: float, cost_limit: float, precision: int = 7
-) -> str:
-    g_hash = pgh.encode(lat, lon, precision=precision)
-    return f"geopulse:iso:{g_hash}:{cost_limit}"
+def route_cache_key(start_lat: float, start_lon: float, end_lat: float, end_lon: float) -> str:
+    return f"geopulse:route:{_coordinate_key(start_lat, start_lon, end_lat, end_lon)}"
+
+
+def isochrone_cache_key(lat: float, lon: float, cost_limit: float) -> str:
+    return f"geopulse:iso:{_coordinate_key(lat, lon, cost_limit)}"
 
 
 async def get_cached_json(r: aioredis.Redis, key: str) -> dict[str, Any] | None:

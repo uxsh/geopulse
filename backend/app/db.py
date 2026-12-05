@@ -1,12 +1,17 @@
 import asyncio
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 from fastapi import FastAPI
 import asyncpg
 import redis.asyncio as aioredis
+from dotenv import load_dotenv
 from typing import Any
 
 from app.fleet import run_fleet_simulator
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(PROJECT_ROOT / ".env")
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
