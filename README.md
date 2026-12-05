@@ -85,6 +85,25 @@ python -m http.server 5500
 
 Open <http://127.0.0.1:5500>. Click two map points to route, or switch to isochrone mode and click once. Fleet markers refresh every two seconds.
 
+### Start the project again
+
+After the initial setup, you do not need to re-import the road graph or recreate the database extensions. From the repository root, start the services and API:
+
+```powershell
+docker compose up -d --wait
+Set-Location backend
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+In a second terminal, start the map:
+
+```powershell
+Set-Location frontend
+python -m http.server 5500
+```
+
+Then open <http://127.0.0.1:5500>. The database and Redis data are retained in Docker volumes when the services are stopped; do not use `docker compose down -v` if you want to keep them.
+
 ## API
 
 | Method | Endpoint | Purpose |
