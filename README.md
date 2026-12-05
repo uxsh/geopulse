@@ -86,7 +86,21 @@ The separate fleet simulator and telemetry endpoints are synthetic demo function
 
 Prerequisites: Docker Compose, Python 3.10+, and an Andorra OSM extract from [Geofabrik](https://download.geofabrik.de/europe/andorra.html).
 
-### 1. Configure and start services
+### One-command setup (recommended)
+
+Run the PowerShell startup script from the repository root. It handles environment configuration, Docker Compose services, PostGIS/pgRouting extensions, OSM road-graph import, index creation, schema setup, Python dependency installation, service-place import, and API startup:
+
+```powershell
+.\backend\start-backend.ps1
+```
+
+The script skips already-completed setup steps on re-runs and starts (or restarts) the API server on `http://127.0.0.1:8000`. It requires `data/andorra-latest.osm.pbf` to be present before running.
+
+### Manual setup
+
+If you prefer to run the steps individually, follow the sections below.
+
+#### 1. Configure and start services
 
 From the repository root, create a local environment file and start the database and cache:
 
@@ -158,7 +172,13 @@ The API loads the repository-root `.env` file. Interactive API docs are availabl
 
 ### 6. Run the map
 
-In another terminal:
+In another terminal, start the frontend with the startup script:
+
+```powershell
+.\frontend\start-frontend.ps1
+```
+
+Or run the steps manually:
 
 ```powershell
 Set-Location frontend
